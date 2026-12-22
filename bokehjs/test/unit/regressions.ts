@@ -74,6 +74,7 @@ import {
 import {
   Button,
   CategoricalSlider,
+  Slider,
 } from "@bokehjs/models/widgets"
 
 import {version} from "@bokehjs/version"
@@ -2917,6 +2918,40 @@ ${view.host_selector} {
       await view.ready
       expect(gv1.bottom).to.be.equal(new Float64Array([0, 10, 30, 60, 65, 70]))
       expect(gv1.top).to.be.equal(new Float64Array([10, 30, 60, 65, 70, 100]))
+    })
+  })
+
+  describe("in issue #11439", () => {
+    it("repaints the filtered scatter point as the slider moves between frames", async () => {
+      const frames = range(0, 61)
+      const x = frames.map((i) => i % 10)
+      const y = frames.map((i) => floor(i/10))
+      const source = ColumnDataSource.create({data: {x, y}})
+      const filter = IndexFilter.create({indices: [0]})
+      const subset = IndexedSubset.create({filter})
+      const plot = fig([250, 200], {x_range: [-1, 10], y_range: [-1, 7], x_axis_type: null, y_axis_type: null})
+      plot.scatter({field: "x"}, {field: "y"}, {source, view: subset, size: 10, color: "red"})
+      const callback = CustomJS.create({args: {source, filter}, code: `
+        filter.indices = [cb_obj.value]
+        source.change.emit()
+      `})
+      const slider = Slider.create({
+        start: 0, end: 60, step: 1, value: 0,
+        _js_property_callbacks: {"change:value": [callback]},
+      })
+      const {view} = await display(Column.create({children: [plot, slider]}), [320, 280])
+      const plot_view = view.owner.get_one(plot)
+
+      expect_pixel(plot_view, [x[0], y[0]], [255, 0, 0, 255])
+      // Exercise the full range from the report, then return to an earlier frame.
+      for (const frame of [...frames.slice(1), 31]) {
+        const previous = slider.value
+        slider.value = frame
+        await defer() // let the CustomJS callback run before awaiting the repaint
+        await plot_view.ready
+        expect_pixel(plot_view, [x[frame], y[frame]], [255, 0, 0, 255])
+        expect_pixel(plot_view, [x[previous], y[previous]], [255, 255, 255, 255])
+      }
     })
   })
 
