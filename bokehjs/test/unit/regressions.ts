@@ -503,6 +503,37 @@ describe("Bug", () => {
     })
   })
 
+  describe("in issue #8501", () => {
+    it("preserves the location of a replaced right-side legend", async () => {
+      const plot = fig([300, 300])
+      const renderer = plot.scatter([1, 2, 3], [1, 2, 3])
+      const make_legend = () => Legend.create({
+        items: [LegendItem.create({label: "Example", renderers: [renderer]})],
+        location: [0, -30],
+      })
+
+      const first = make_legend()
+      plot.add_layout(first, "right")
+      const {view} = await display(plot)
+      const first_view = view.owner.get_one(first)
+      expect(view.right_panel.shadow_el.contains(first_view.el)).to.be.true
+      const before = first_view.el.getBoundingClientRect()
+      const before_left = before.left - view.right_panel.el.getBoundingClientRect().left
+      expect(before.width).to.be.above(0)
+
+      const second = make_legend()
+      plot.right = plot.right.map((item) => item === first ? second : item)
+      await view.ready
+      const second_view = view.owner.get_one(second)
+      expect(view.right_panel.shadow_el.contains(first_view.el)).to.be.false
+      expect(view.right_panel.shadow_el.contains(second_view.el)).to.be.true
+      const after = second_view.el.getBoundingClientRect()
+      const after_left = after.left - view.right_panel.el.getBoundingClientRect().left
+      expect(after.width).to.be.above(0)
+      expect(after_left).to.be.similar(before_left, 0.5)
+    })
+  })
+
   describe("in issue #8531", () => {
     it("initiates multiple downloads when using copy tool in a gridplot", async () => {
       function f(color: Color) {
